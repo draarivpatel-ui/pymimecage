@@ -4,7 +4,7 @@ from __future__ import annotations
 __version__ = "1.0.0"
 PYMIMECAGE_VERSION = __version__
 
-from .constants import ACTIVE_MIME_TYPES, DANGEROUS_CHARSETS, EXECUTABLE_MIME_TYPES
+from .constants import ACTIVE_MIME_TYPES, DANGEROUS_CHARSETS, EXECUTABLE_MIME_TYPES, INLINE_ACTIVE_MIME_TYPES
 from .content_type import audit_content_type, format_content_type, parse_content_type
 from .disposition import (
     audit_content_disposition,
@@ -82,6 +82,7 @@ __all__ = (
     "CODE",
     "ACTIVE_MIME_TYPES",
     "EXECUTABLE_MIME_TYPES",
+    "INLINE_ACTIVE_MIME_TYPES",
     "DANGEROUS_CHARSETS",
     "MimeCageError",
     "MimePolicy",

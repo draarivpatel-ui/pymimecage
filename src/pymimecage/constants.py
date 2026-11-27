@@ -15,6 +15,17 @@ ACTIVE_MIME_TYPES = frozenset({
     "text/ecmascript",
     "application/x-javascript",
     "application/x-shockwave-flash",
+    "application/rdf+xml",
+    "application/xslt+xml",
+    "text/xsl",
+    "multipart/mixed",
+    "multipart/related",
+    "multipart/alternative",
+    "message/rfc822",
+})
+
+INLINE_ACTIVE_MIME_TYPES = frozenset(ACTIVE_MIME_TYPES | {
+    "application/pdf",
 })
 
 EXECUTABLE_MIME_TYPES = frozenset({
@@ -32,6 +43,8 @@ EXECUTABLE_MIME_TYPES = frozenset({
     "application/x-php",
     "text/x-php",
     "text/x-shellscript",
+    "application/x-jsp",
+    "text/x-jsp",
 })
 
 DANGEROUS_CHARSETS = frozenset({

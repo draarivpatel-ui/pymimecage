@@ -12,11 +12,13 @@ from .report import finding
 EXECUTABLE_EXTENSIONS = frozenset({
     "exe", "dll", "com", "scr", "pif", "bat", "cmd", "msi", "msp", "ps1", "psm1",
     "vbs", "vbe", "jse", "wsf", "wsh", "sh", "bash", "zsh", "php", "phtml", "jar",
-    "apk", "app", "deb", "rpm", "wasm", "class",
+    "apk", "app", "deb", "rpm", "wasm", "class", "cpl", "msc", "ws", "wsc",
+    "lnk", "url", "application", "gadget",
 })
 
 ACTIVE_EXTENSIONS = frozenset({
     "html", "htm", "svg", "xhtml", "xht", "js", "mjs", "cjs", "swf", "xml",
+    "hta", "shtml",
 })
 
 SAFE_LURE_EXTENSIONS = frozenset({
@@ -25,7 +27,7 @@ SAFE_LURE_EXTENSIONS = frozenset({
 })
 
 WINDOWS_DEVICE_NAMES = frozenset(
-    {"CON", "PRN", "AUX", "NUL"}
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
     | {"COM" + str(index) for index in range(1, 10)}
     | {"LPT" + str(index) for index in range(1, 10)}
 )
@@ -48,6 +50,48 @@ def _device_stem(base: str) -> str:
     return (base if dot == -1 else base[:dot]).upper()
 
 
+def _hex_nibble(char: str) -> int:
+    codepoint = ord(char)
+    if 48 <= codepoint <= 57:
+        return codepoint - 48
+    if 65 <= codepoint <= 70:
+        return codepoint - 55
+    if 97 <= codepoint <= 102:
+        return codepoint - 87
+    return -1
+
+
+def _percent_decode_once(value: str) -> tuple:
+    output = bytearray()
+    changed = False
+    index = 0
+    while index < len(value):
+        char = value[index]
+        if char == "%" and index + 2 < len(value):
+            high = _hex_nibble(value[index + 1])
+            low = _hex_nibble(value[index + 2])
+            if high != -1 and low != -1:
+                output.append(high * 16 + low)
+                changed = True
+                index += 3
+                continue
+        output.extend(char.encode("utf-8", "replace"))
+        index += 1
+    return output.decode("utf-8", "replace"), changed
+
+
+def _percent_decoded_variants(value: str) -> tuple:
+    variants = []
+    current = value
+    for _ in range(2):
+        decoded, changed = _percent_decode_once(current)
+        if not changed or decoded == current or decoded in variants:
+            break
+        variants.append(decoded)
+        current = decoded
+    return tuple(variants)
+
+
 def inspect_filename(filename: object, *, max_bytes: int = 120) -> FilenameInspection:
     """Inspect a caller-supplied filename for spoofing and traversal signals."""
 
@@ -57,10 +101,14 @@ def inspect_filename(filename: object, *, max_bytes: int = 120) -> FilenameInspe
         return FilenameInspection(tuple(findings), "", ())
     base = base_name(filename)
     chain = extension_chain(filename)
-    if "/" in filename or "\\" in filename:
-        findings.append(finding(ERROR_CODES["FILENAME_PATH"], "filename contains a path separator"))
-    if ".." in filename:
-        findings.append(finding(ERROR_CODES["PATH_TRAVERSAL"], "filename contains parent traversal text"))
+    variants = _percent_decoded_variants(filename)
+    all_versions = (filename,) + variants
+    if any("/" in item or "\\" in item for item in all_versions):
+        findings.append(finding(ERROR_CODES["FILENAME_PATH"], "filename contains a literal or percent-encoded path separator"))
+    if any(".." in item for item in all_versions):
+        findings.append(finding(ERROR_CODES["PATH_TRAVERSAL"], "filename contains literal or percent-encoded parent traversal text"))
+    if any(":" in item for item in all_versions):
+        findings.append(finding(ERROR_CODES["FILENAME_PATH"], "filename contains a Windows drive or alternate-data-stream separator"))
     for index, char in enumerate(filename):
         codepoint = ord(char)
         if is_bidi_control(codepoint):
@@ -82,16 +130,25 @@ def inspect_filename(filename: object, *, max_bytes: int = 120) -> FilenameInspe
         findings.append(finding(ERROR_CODES["FILENAME_TOO_LONG"], "filename exceeds the configured byte cap", {"max_bytes": max_bytes}))
     if _device_stem(base) in WINDOWS_DEVICE_NAMES:
         findings.append(finding(ERROR_CODES["FILENAME_RESERVED_DEVICE"], "filename uses a reserved Windows device name"))
+    if chain:
+        final_extension = chain[-1]
+        if final_extension in EXECUTABLE_EXTENSIONS or final_extension in ACTIVE_EXTENSIONS:
+            findings.append(
+                finding(
+                    ERROR_CODES["FILENAME_DANGEROUS_EXTENSION"],
+                    "filename ends in an active or executable extension",
+                    {"extension": final_extension},
+                )
+            )
     if len(chain) >= 2:
         final_extension = chain[-1]
         previous_extension = chain[-2]
         dangerous_final = final_extension in EXECUTABLE_EXTENSIONS or final_extension in ACTIVE_EXTENSIONS
-        dangerous_previous = previous_extension in EXECUTABLE_EXTENSIONS or previous_extension in ACTIVE_EXTENSIONS
-        if dangerous_final and (previous_extension in SAFE_LURE_EXTENSIONS or not dangerous_previous):
+        if dangerous_final:
             findings.append(
                 finding(
                     ERROR_CODES["DOUBLE_EXTENSION"],
-                    "double extension uses a safe-looking inner extension before an active or executable final extension",
+                    "double extension hides an active or executable final extension behind earlier extension text",
                     {"inner": previous_extension, "outer": final_extension},
                 )
             )
@@ -150,7 +207,7 @@ def sanitize_filename(input_value: object, *, max_bytes: int = 120) -> FilenameS
     output = []
     for char in normalized:
         codepoint = ord(char)
-        if char in ("/", "\\", ":", "*", "?", "<", ">", "|", '"', "'", "`"):
+        if char in ("/", "\\", ":", "*", "?", "<", ">", "|", '"', "'", "`", "%"):
             output.append("_")
         elif is_c0_or_c1(codepoint) or is_bidi_control(codepoint) or is_format_control(codepoint) or 0xD800 <= codepoint <= 0xDFFF:
             output.append("_")

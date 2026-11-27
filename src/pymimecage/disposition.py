@@ -5,7 +5,7 @@ import re
 from typing import Optional, Tuple
 
 from ._util import inspect_header_text, is_bidi_control, is_c0_or_c1, is_format_control, is_token, is_token_char_code, mime_matches, normalize_extension, utf8_length
-from .constants import ACTIVE_MIME_TYPES
+from .constants import INLINE_ACTIVE_MIME_TYPES
 from .content_type import parse_content_type
 from .errors import ERROR_CODES, MimeCageError, fail
 from .filename import ACTIVE_EXTENSIONS, EXECUTABLE_EXTENSIONS, inspect_filename, sanitize_filename
@@ -160,10 +160,12 @@ def parse_content_disposition(input_value: object, *, max_length: int = 1024) ->
         fail(ERROR_CODES["INVALID_INPUT"], "Content-Disposition value must be a string")
     if len(input_value) == 0:
         fail(ERROR_CODES["DISPOSITION_INVALID"], "Content-Disposition value is empty", None, 0)
+    if len(input_value) > max_length:
+        fail(ERROR_CODES["DISPOSITION_TOO_LONG"], "Content-Disposition exceeds the configured length cap", {"max_length": max_length})
     code, offset = _disposition_input_problem(input_value)
     if code is not None:
         fail(code, "Content-Disposition contains forbidden header text", None, offset)
-    if len(input_value) > max_length or utf8_length(input_value) > max_length:
+    if utf8_length(input_value) > max_length:
         fail(ERROR_CODES["DISPOSITION_TOO_LONG"], "Content-Disposition exceeds the configured length cap", {"max_length": max_length})
     value = _strip_field_name(input_value)
     if len(value) == 0:
@@ -199,6 +201,8 @@ def parse_content_disposition(input_value: object, *, max_length: int = 1024) ->
             parameter_value, index = _token_at(value, index, "parameter value")
         if name in parameters:
             fail(ERROR_CODES["DISPOSITION_PARAMETER_DUPLICATE"], "duplicate Content-Disposition parameter", name, name_offset)
+        if name.startswith("filename*") and name != "filename*":
+            fail(ERROR_CODES["DISPOSITION_PARAMETER_INVALID"], "RFC 5987 filename continuations are not accepted; use one complete filename* parameter", name, name_offset)
         parameters[name] = parameter_value
         parameter_order.append(name)
     filename_star = None
@@ -249,7 +253,7 @@ def audit_content_disposition(header: object, policy=None, *, content_type: obje
                     parsed_content_type = parse_content_type(content_type, max_length=resolved.max_header_length).media_type
                 except MimeCageError:
                     findings.append(finding(ERROR_CODES["CONTENT_TYPE_INVALID"], "inline audit Content-Type option is malformed"))
-            active_mime = parsed_content_type is not None and (parsed_content_type in ACTIVE_MIME_TYPES or mime_matches(parsed_content_type, resolved.deny_types))
+            active_mime = parsed_content_type is not None and (parsed_content_type in INLINE_ACTIVE_MIME_TYPES or mime_matches(parsed_content_type, resolved.deny_types))
             active_name = (parsed.filename is not None and _active_filename_extension(parsed.filename)) or (parsed.filename_star is not None and _active_filename_extension(parsed.filename_star))
             if not resolved.allow_inline:
                 findings.append(finding(ERROR_CODES["DISPOSITION_INLINE_ACTIVE"], "inline disposition is forbidden by policy"))

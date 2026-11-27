@@ -235,14 +235,11 @@ class TestRepositoryHygiene(unittest.TestCase):
         self.assertEqual(bad, [])
 
     def test_no_personal_mailbox_fragments_in_tracked_files(self):
-        fragments = [
-            ("someone" + "@gmail.com").encode("utf-8"),
-            ("handle-redacted286" + "@gmail.com").encode("utf-8"),
-        ]
+        provider_needles = [(b"@" + b"gmail" + b".com"), (b"@" + b"googlemail" + b".com")]
         bad = []
         for relative in self.tracked_files():
-            data = self.read_tracked(relative)
-            if any(fragment in data for fragment in fragments):
+            data = self.read_tracked(relative).lower()
+            if any(fragment in data for fragment in provider_needles):
                 bad.append(relative)
         self.assertEqual(bad, [])
 

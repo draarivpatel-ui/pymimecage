@@ -150,8 +150,8 @@ class PolyglotFinding(ImmutableRecord):
     def __new__(cls, type: str, mime: str, family: str, offset: int, region: str) -> "PolyglotFinding":
         if _builtins.type(offset) is not int or offset < 0:
             raise ValueError("polyglot offset must be a non-negative integer")
-        if region not in ("header", "trailer"):
-            raise ValueError("polyglot region must be header or trailer")
+        if region not in ("header", "body", "trailer"):
+            raise ValueError("polyglot region must be header, body, or trailer")
         values = (type, mime, family, offset, region)
         if not all(isinstance(item, str) and item for item in (type, mime, family)):
             raise ValueError("polyglot text fields must be non-empty")
@@ -168,7 +168,7 @@ class PolyglotFinding(ImmutableRecord):
 
 
 class PolyglotResult(ImmutableRecord):
-    """Bounded header/trailer polyglot scan result."""
+    """Bounded full-input polyglot scan result."""
 
     __slots__ = ()
     _fields = ("detected", "window_bytes", "findings")

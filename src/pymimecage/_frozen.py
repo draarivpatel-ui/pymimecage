@@ -8,6 +8,7 @@ from .errors import ERROR_CODES, MimeCageError
 
 _IMMUTABLE_SCALARS = (type(None), bool, int, float, str, bytes)
 _MAX_FREEZE_DEPTH = 32
+_MAX_FREEZE_CONTAINERS = 4096
 
 
 class FrozenMap(tuple):
@@ -99,11 +100,13 @@ except AttributeError:
     pass
 
 
-def deep_freeze(value: Any, _seen: set = None, _depth: int = 0) -> Any:
+def deep_freeze(value: Any, _seen: set = None, _depth: int = 0, _memo: dict = None, _count: list = None) -> Any:
     """Recursively copy mutable containers into immutable containers.
 
     Cycles and excessive nesting are rejected instead of being silently
     truncated, because either one can hide a mutable alias or exhaust a caller.
+    Shared acyclic containers are copied once through a memo so a deep DAG
+    cannot amplify into exponential recursive work.
     """
 
     if isinstance(value, _IMMUTABLE_SCALARS) or isinstance(value, (FrozenMap, ImmutableRecord)):
@@ -116,39 +119,41 @@ def deep_freeze(value: Any, _seen: set = None, _depth: int = 0) -> Any:
         )
     if _seen is None:
         _seen = set()
-    if isinstance(value, Mapping):
-        identity = id(value)
-        if identity in _seen:
-            raise MimeCageError(ERROR_CODES["RECURSIVE_CONTAINER"], "recursive mapping containers are rejected")
-        _seen.add(identity)
-        try:
+    if _memo is None:
+        _memo = {}
+    if _count is None:
+        _count = [0]
+    if not isinstance(value, (Mapping, list, tuple, set, frozenset)):
+        raise TypeError("unsupported mutable or opaque value in an immutable security object: " + type(value).__name__)
+    identity = id(value)
+    if identity in _seen:
+        raise MimeCageError(ERROR_CODES["RECURSIVE_CONTAINER"], "recursive containers are rejected")
+    if identity in _memo:
+        return _memo[identity]
+    _count[0] += 1
+    if _count[0] > _MAX_FREEZE_CONTAINERS:
+        raise MimeCageError(
+            ERROR_CODES["CONTAINER_TOO_LARGE"],
+            "container graph exceeds the immutable-copy container bound",
+            {"limit": _MAX_FREEZE_CONTAINERS},
+        )
+    _seen.add(identity)
+    try:
+        if isinstance(value, Mapping):
             items = []
             for key, item in value.items():
                 if not isinstance(key, _IMMUTABLE_SCALARS):
                     raise TypeError("security report mapping keys must be immutable scalar values")
-                items.append((key, deep_freeze(item, _seen, _depth + 1)))
-            return FrozenMap(items)
-        finally:
-            _seen.discard(identity)
-    if isinstance(value, (list, tuple)):
-        identity = id(value)
-        if identity in _seen:
-            raise MimeCageError(ERROR_CODES["RECURSIVE_CONTAINER"], "recursive sequence containers are rejected")
-        _seen.add(identity)
-        try:
-            return tuple(deep_freeze(item, _seen, _depth + 1) for item in value)
-        finally:
-            _seen.discard(identity)
-    if isinstance(value, (set, frozenset)):
-        identity = id(value)
-        if identity in _seen:
-            raise MimeCageError(ERROR_CODES["RECURSIVE_CONTAINER"], "recursive set containers are rejected")
-        _seen.add(identity)
-        try:
-            return frozenset(deep_freeze(item, _seen, _depth + 1) for item in value)
-        finally:
-            _seen.discard(identity)
-    raise TypeError("unsupported mutable or opaque value in an immutable security object: " + type(value).__name__)
+                items.append((key, deep_freeze(item, _seen, _depth + 1, _memo, _count)))
+            frozen = FrozenMap(items)
+        elif isinstance(value, (list, tuple)):
+            frozen = tuple(deep_freeze(item, _seen, _depth + 1, _memo, _count) for item in value)
+        else:
+            frozen = frozenset(deep_freeze(item, _seen, _depth + 1, _memo, _count) for item in value)
+        _memo[identity] = frozen
+        return frozen
+    finally:
+        _seen.discard(identity)
 
 
 class ImmutableRecord(tuple):

@@ -211,11 +211,13 @@ class TestPolyglotWindows(unittest.TestCase):
         self.assertIn("zip", {item.type for item in result.polyglot.findings})
         self.assertEqual(result.polyglot.findings[0].region, "trailer")
 
-    def test_middle_signature_outside_bounded_windows_is_not_reported(self):
+    def test_middle_signature_outside_legacy_windows_is_reported_as_body(self):
         window = 256
         data = PNG + (b"\x00" * 1000) + b"PK\x03\x04" + (b"\x00" * 1000)
         result = sniff_bytes(data, polyglot_window_bytes=window)
-        self.assertFalse(result.polyglot.detected)
+        self.assertTrue(result.polyglot.detected)
+        self.assertIn("zip", {item.type for item in result.polyglot.findings})
+        self.assertIn("body", {item.region for item in result.polyglot.findings})
 
     def test_polyglot_upload_audit_reports_offsets(self):
         data = GIF89 + b"\x00" * 16 + b"PK\x03\x04" + b"zip"

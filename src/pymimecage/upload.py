@@ -14,7 +14,7 @@ from .sniff import sniff_bytes
 
 _CONTENT_TYPE_ALIASES = {
     "png": {"image/png"},
-    "jpeg": {"image/jpeg", "image/pjpeg"},
+    "jpeg": {"image/jpeg", "image/jpg", "image/pjpeg"},
     "gif": {"image/gif"},
     "webp": {"image/webp"},
     "avif": {"image/avif"},
@@ -27,6 +27,10 @@ _CONTENT_TYPE_ALIASES = {
     "docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
     "xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
     "pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+    "odt": {"application/vnd.oasis.opendocument.text"},
+    "ods": {"application/vnd.oasis.opendocument.spreadsheet"},
+    "odp": {"application/vnd.oasis.opendocument.presentation"},
+    "epub": {"application/epub+zip"},
     "jar": {"application/java-archive"},
     "apk": {"application/vnd.android.package-archive"},
     "gzip": {"application/gzip", "application/x-gzip"},
@@ -38,6 +42,8 @@ _CONTENT_TYPE_ALIASES = {
     "rar": {"application/vnd.rar", "application/x-rar-compressed"},
     "mp3": {"audio/mpeg", "audio/mp3"},
     "mp4": {"video/mp4"},
+    "mov": {"video/quicktime"},
+    "avi": {"video/x-msvideo", "video/vnd.avi"},
     "webm": {"video/webm"},
     "matroska": {"video/x-matroska"},
     "ogg": {"application/ogg", "audio/ogg", "video/ogg"},
@@ -54,6 +60,7 @@ _CONTENT_TYPE_ALIASES = {
     "svg": {"image/svg+xml"},
     "xml": {"application/xml", "text/xml"},
     "php": {"application/x-php", "text/x-php"},
+    "jsp": {"application/x-jsp", "text/x-jsp"},
     "shebang": {"text/x-shellscript", "application/x-sh"},
 }
 

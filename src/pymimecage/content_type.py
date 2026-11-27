@@ -35,10 +35,12 @@ def _assert_content_type_input(value: object, max_length: int) -> str:
         fail(ERROR_CODES["INVALID_INPUT"], "Content-Type value must be a string")
     if len(value) == 0:
         fail(ERROR_CODES["CONTENT_TYPE_MISSING"], "Content-Type value is empty", None, 0)
+    if len(value) > max_length:
+        fail(ERROR_CODES["CONTENT_TYPE_TOO_LONG"], "Content-Type value exceeds the configured length cap", {"max_length": max_length})
     code, offset = _input_problem(value)
     if code is not None:
         fail(code, "Content-Type contains forbidden header text", None, offset)
-    if len(value) > max_length or utf8_length(value) > max_length:
+    if utf8_length(value) > max_length:
         fail(ERROR_CODES["CONTENT_TYPE_TOO_LONG"], "Content-Type value exceeds the configured length cap", {"max_length": max_length})
     if value[0] == " " or value[-1] == " ":
         fail(ERROR_CODES["CONTENT_TYPE_INVALID"], "Content-Type must not have leading or trailing whitespace", None, 0)

@@ -16,14 +16,17 @@ MIME type or filename.
 - File-type spoofing where `image/png` is claimed but the bytes are HTML,
   an executable, PDF, ZIP, or another type.
 - Polyglot files such as GIFAR-style GIF+ZIP, PNG+PHP, JPEG+HTML or ZIP,
-  and PDFs hidden behind a leading binary preamble.
+  PDFs hidden behind a leading binary preamble, active script hidden in
+  compressed PNG text chunks or compressed ZIP entries, and PDF JavaScript
+  action names.
 - Duplicate Content-Type parameters such as two conflicting `charset` values.
 - UTF-7, ISO-2022-JP, and HZ-GB-2312 charset XSS and stateful encoding attacks.
 - Multipart boundary smuggling and missing multipart boundaries.
 - CRLF, NUL, C0/C1 control, bidi control, Unicode whitespace, and oversized
   header injection attempts.
-- Double-extension names such as `invoice.pdf.exe`, trailing dots and spaces,
-  path traversal, Windows device names, and RTLO filename reversal.
+- Literal and percent-encoded path traversal, Windows drive and alternate-data-stream
+  separators, double-extension names such as `invoice.pdf.exe`, trailing dots and spaces,
+  Windows device names, and RTLO filename reversal.
 - `filename`/`filename*` divergence attacks in Content-Disposition.
 - Inline serving of active or executable download types when policy forbids it.
 
@@ -92,9 +95,13 @@ assert result.family == "document"
 
 The recognizer covers common raster images, documents, ZIP-derived formats,
 compressed archives, audio and video containers, executables, scripts, SQLite,
-and UTF-8/UTF-16 text. Polyglot scanning is intentionally bounded to configurable
-header and trailer windows rather than scanning unbounded attacker-controlled
-data with quadratic behavior.
+and UTF-8/UTF-16 text. ZIP-derived documents are disambiguated from executable
+JAR/APK containers by structural central-directory entries rather than raw
+substring matches. Polyglot scanning is linear over the caller-bounded input,
+with finding regions reported as header, body, or trailer. Decompression of
+PNG textual chunks and ZIP entries is bounded for memory and output size; this
+is a conservative container boundary, not a complete parser or decompression
+oracle for those formats.
 
 ## Content-Disposition API
 
@@ -111,9 +118,11 @@ report = audit_content_disposition(
 assert not report.ok
 ```
 
-`build_content_disposition` removes or neutralizes path separators, traversal
-text, control characters, bidi controls, quote and backslash smuggling, Windows
-device names, trailing dots and spaces, and overlong names. It emits both an
+`build_content_disposition` removes or neutralizes path separators, literal and
+percent-encoded traversal text, Windows drive and alternate-data-stream separators,
+control characters, bidi controls, quote and backslash smuggling, Windows device
+names, trailing dots and spaces, and overlong names. RFC 5987 continuation
+parameters are rejected rather than partially ignored. It emits both an
 ASCII fallback `filename` and an RFC 5987 UTF-8 `filename*`.
 
 ## Policies

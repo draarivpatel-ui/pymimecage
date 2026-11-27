@@ -202,7 +202,6 @@ for index, (content_type, filename) in enumerate(INLINE_ACTIVE_CASES):
 
 
 INLINE_SAFE_CASES = [
-    ("application/pdf", "report.pdf"),
     ("text/plain", "notes.txt"),
     ("image/png", "image.png"),
 ]

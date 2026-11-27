@@ -273,7 +273,9 @@ def create_policy(base: object = "strict", overrides: object = None) -> MimePoli
         return base_policy
     if not isinstance(overrides, Mapping):
         fail(ERROR_CODES["INVALID_POLICY"], "policy overrides must be a mapping")
-    unknown = sorted(set(str(key) for key in overrides.keys()) - set(_POLICY_FIELDS))
+    if any(not isinstance(key, str) for key in overrides.keys()):
+        fail(ERROR_CODES["INVALID_POLICY"], "policy override names must be strings")
+    unknown = sorted(set(overrides.keys()) - set(_POLICY_FIELDS))
     if unknown:
         fail(ERROR_CODES["INVALID_POLICY"], "unknown policy override", unknown[0])
     values = base_policy.to_dict()

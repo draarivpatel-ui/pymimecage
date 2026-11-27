@@ -309,7 +309,8 @@ EXECUTABLE_LIST = sorted(EXECUTABLE_MIME_TYPES)
 
 def _make_active_audit(media_type):
     def test(self):
-        report = audit_content_type(media_type, policy="strict")
+        value = media_type + "; boundary=abc" if media_type.startswith("multipart/") else media_type
+        report = audit_content_type(value, policy="strict")
         self.assertFalse(report.ok)
         self.assertIn("PYMIMECAGE_ACTIVE_TYPE", {item.code for item in report.findings})
     return test

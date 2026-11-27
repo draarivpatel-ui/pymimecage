@@ -1,12 +1,14 @@
 """Shared deterministic fixtures for pymimecage tests."""
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -31,7 +33,7 @@ def wav_bytes() -> bytes:
 
 def ftyp_bytes(brand: bytes, compatible: bytes = b"") -> bytes:
     payload = brand + b"\x00\x00\x00\x00" + compatible
-    return len(payload + b"ftyp").to_bytes(4, "big") + b"ftyp" + payload
+    return (len(payload) + 8).to_bytes(4, "big") + b"ftyp" + payload
 
 
 def tar_bytes() -> bytes:
@@ -49,7 +51,10 @@ def pe_bytes() -> bytes:
 
 
 def zip_like(name: bytes) -> bytes:
-    return b"PK\x03\x04" + b"\x14\x00\x00\x00" + name + b"\x00" * 32
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr(name.decode("ascii"), b"x")
+    return output.getvalue()
 
 
 def utf16le_text() -> bytes:
