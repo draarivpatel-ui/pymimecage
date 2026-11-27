@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: PYTHONPATH=src python3 -m unittest discover -s tests
+      - name: Run CLI smoke tests
+        run: |
+          printf '\211PNG\r\n\032\n0000000000000000' > /tmp/pymimecage-ci-safe.png
+          PYTHONPATH=src python3 -m pymimecage sniff /tmp/pymimecage-ci-safe.png --json
+          PYTHONPATH=src python3 -m pymimecage audit-upload /tmp/pymimecage-ci-safe.png --content-type image/png --filename safe.png --json
+          PYTHONPATH=src python3 -m pymimecage audit-content-type 'text/plain; charset=utf-8' --json
+          PYTHONPATH=src python3 -m pymimecage audit-disposition 'attachment; filename="safe.txt"' --json
+          PYTHONPATH=src python3 -m pymimecage safe-disposition --filename 'safe.txt'
+          PYTHONPATH=src python3 -m pymimecage --version
+          printf 'GIF89a00000000000000000000PK\003\004zip' > /tmp/pymimecage-ci-polyglot.gif
+          if PYTHONPATH=src python3 -m pymimecage audit-upload /tmp/pymimecage-ci-polyglot.gif --content-type image/gif --filename polyglot.gif --json; then
+            echo 'polyglot unexpectedly passed' >&2
+            exit 1
+          else
+            code=$?
+            if [ "$code" -ne 1 ]; then
+              echo "expected audit exit 1, got $code" >&2
+              exit 1
+            fi
+          fi
+      - name: Install build tooling
+        run: python3 -m pip install build
+      - name: Build source and wheel distributions
+        run: python3 -m build
+      - name: Verify distribution contents
+        run: python3 scripts/check_dist.py dist
